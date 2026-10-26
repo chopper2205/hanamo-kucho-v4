@@ -2,7 +2,7 @@
 // ・電波があるときは常に最新版を取りに行く（更新がすぐ届く）
 // ・電波が無いときは、前回保存した版で起動する
 // ・句のデータ（IndexedDB）には一切触れない
-const CACHE = "hanamo-v4-202610261005";
+const CACHE = "hanamo-v4-20261026131630";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./apple-touch-icon.png", "./favicon.png"];
 
 self.addEventListener("install", (e) => {
@@ -20,6 +20,7 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.endsWith("/version.json")) return; // 版の確認は常にサーバーへ（保存しない）
   if (req.mode === "navigate") {
     // 画面本体：まず最新を取りに行き、だめなら保存版
     e.respondWith(
