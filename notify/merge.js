@@ -51,11 +51,30 @@ function mergeCollection(b, l, r, stats) {
 }
 
 // 設定（称号の非表示など）：この端末で変えていればこの端末、そうでなければクラウドを採る
+// 知らない設定項目（新しい版で増えたもの）も消さずに残す。空の称号リストだけは「設定なし」と同じに扱う
 function cleanSettings(st) {
-  if (!st || typeof st !== "object") return null;
+  if (!st || typeof st !== "object" || Array.isArray(st)) return null;
   const out = {};
-  if (Array.isArray(st.hiddenOutcomes) && st.hiddenOutcomes.length) out.hiddenOutcomes = [...st.hiddenOutcomes];
+  for (const k of Object.keys(st)) {
+    const v = st[k];
+    if (v === undefined) continue;
+    if (k === "hiddenOutcomes") { if (Array.isArray(v) && v.length) out.hiddenOutcomes = [...v]; continue; }
+    out[k] = v;
+  }
   return Object.keys(out).length ? out : null;
+}
+
+// この版が中身を知っている項目。それ以外の項目（新しい版で増えた「句材」など）は、
+// 古い版でも消さずにそのまま保存・同期する（前方互換）
+const KNOWN_KEYS = new Set(["version", "settings", ...COLLECTIONS]);
+function extraKeys(...ds) {
+  const ks = new Set();
+  for (const d of ds) if (d && typeof d === "object") for (const k of Object.keys(d)) if (!KNOWN_KEYS.has(k) && d[k] !== undefined) ks.add(k);
+  return [...ks].sort();
+}
+// id 付きの記録の並び（句・投句先と同じ形）か
+function isIdList(v) {
+  return Array.isArray(v) && v.every((x) => x && typeof x === "object" && x.id != null);
 }
 
 export function merge3(base, local, remote) {
@@ -66,21 +85,35 @@ export function merge3(base, local, remote) {
   const st = bs === ls ? cleanSettings(r.settings) : cleanSettings(l.settings);
   if (st) out.settings = st;
   for (const c of COLLECTIONS) out[c] = mergeCollection(b[c], l[c], r[c], stats);
+  // 知らない項目：id 付きの並びなら句と同じく1件ずつ合流、それ以外は「変えた側」を採る
+  for (const k of extraKeys(b, l, r)) {
+    const bv = b[k], lv = l[k], rv = r[k];
+    const present = [bv, lv, rv].filter((v) => v !== undefined);
+    let v;
+    if (present.length && present.every(isIdList)) v = mergeCollection(bv, lv, rv, stats);
+    else v = stable(bv === undefined ? null : bv) === stable(lv === undefined ? null : lv) ? rv : lv;
+    if (v !== undefined) out[k] = v;
+  }
   return { data: out, stats };
 }
 
 // 保存用の文字列（アプリ本体の saveData と同じ並び：句を末尾に）
 // settings は中身があるときだけ入れる（設定を使わない人のデータは以前と1文字も変わらない）
+// 知らない項目は settings の後ろ・投句先の前に名前順で入れる（無ければ以前と1文字も変わらない）
 export function payloadOf(d) {
   const o = { version: (d && d.version) || 1 };
   const st = cleanSettings(d && d.settings);
   if (st) o.settings = st;
+  for (const k of extraKeys(d)) o[k] = d[k];
   o.venues = (d && d.venues) || []; o.submissions = (d && d.submissions) || []; o.haikus = (d && d.haikus) || [];
   return JSON.stringify(o);
 }
 
 export function isEmptyData(d) {
-  return !d || COLLECTIONS.every((c) => !d[c] || d[c].length === 0);
+  if (!d) return true;
+  if (!COLLECTIONS.every((c) => !d[c] || d[c].length === 0)) return false;
+  // 句・投句先・投句記録が空でも、知らない項目（句材など）に中身があれば空ではない
+  return extraKeys(d).every((k) => Array.isArray(d[k]) && d[k].length === 0);
 }
 
 // かたまり分割と指紋（内容から計算する短いハッシュ）
