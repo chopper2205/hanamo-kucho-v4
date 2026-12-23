@@ -1,0 +1,38 @@
+name: 試験用URLへの公開（Firebase Hosting プレビュー）
+
+# preview ブランチの app/ が変わったら、本番とは別の試験用URLに公開する
+# （本番 https://hanamo-kucho.web.app/ は変わらない。試験用URLは最後の公開から30日で自動的に消える）
+# 試験用URLも本番と同じ Firebase（ログイン・句のデータ）を使う
+on:
+  push:
+    branches: [preview]
+    paths: ["app/**", "firebase.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - id: deploy
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: hanamo-kucho
+          channelId: test
+          expires: 30d
+          firebaseToolsVersion: 15.34.0
+      - name: 試験用URL
+        run: echo "試験用URL：${{ steps.deploy.outputs.details_url }}"
