@@ -99,13 +99,15 @@ export function merge3(base, local, remote) {
 
 // 保存用の文字列（アプリ本体の saveData と同じ並び：句を末尾に）
 // settings は中身があるときだけ入れる（設定を使わない人のデータは以前と1文字も変わらない）
-// 知らない項目は settings の後ろ・投句先の前に名前順で入れる（無ければ以前と1文字も変わらない）
+// 知らない項目は句の後ろ（末尾）に名前順で入れる（無ければ以前と1文字も変わらない）
 export function payloadOf(d) {
   const o = { version: (d && d.version) || 1 };
   const st = cleanSettings(d && d.settings);
   if (st) o.settings = st;
-  for (const k of extraKeys(d)) o[k] = d[k];
   o.venues = (d && d.venues) || []; o.submissions = (d && d.submissions) || []; o.haikus = (d && d.haikus) || [];
+  // 知らない項目（句材の種など）は句の後ろ＝末尾に置く。前に置くと、種を1語変えただけで後ろ全部の位置がずれ、
+  // 端末内の保存（8,000字ずつのかたまり）もクラウドのかたまりも全部が書き直しになっていた（v4.15で変更）
+  for (const k of extraKeys(d)) o[k] = d[k];
   return JSON.stringify(o);
 }
 
