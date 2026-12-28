@@ -142,7 +142,9 @@ export function tidyData(d) {
     for (const x of src) {
       if (!x || typeof x !== "object" || Array.isArray(x)) { changed = true; continue; }
       let y = x;
-      if (x.id == null) y = { ...y, id: "fix-" + hash(stable(x)) }; // id が無いと合流のときに消えるため補う
+      // id も中身も空の記録は、保存の不具合の残りかす（読める情報が何も無い）なので取り除く
+      if (!x.id && Object.values(x).every((v) => v == null || v === "" || (typeof v === "object" && Object.keys(v).length === 0))) { changed = true; continue; }
+      if (x.id == null || x.id === "") y = { ...y, id: "fix-" + hash(stable(x)) }; // id が無いと合流のときに消えるため補う
       for (const [k, def] of Object.entries(SHAPES[c])) {
         if (sameKind(y[k], def)) continue;
         if (y === x) y = { ...x };
