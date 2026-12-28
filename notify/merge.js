@@ -118,6 +118,51 @@ export function isEmptyData(d) {
   return extraKeys(d).every((k) => Array.isArray(d[k]) && d[k].length === 0);
 }
 
+// 欠けた項目を補う。v5.0 までの保存の不具合で、項目名の途中が失われた記録（text が無い句など）が残っていることがあり、
+// そのままだと検索などで画面が止まる。知らない項目（崩れた名前の項目）は、直す手がかりなので消さない。
+// 欠けの無いデータは同じものをそのまま返す（保存文字列は変わらない）。どの端末でも同じ結果になる
+const SHAPES = {
+  haikus: { text: "", kigo: "", season: "", date: "", memo: "" },
+  venues: { name: "", kind: "", selector: "", linksText: "", memo: "" },
+  submissions: { venueId: "", theme: "", deadline: "", submittedOn: "", broadcastOn: "", note: "", refs: [], haikuIds: [], results: {} },
+  words: { text: "", tags: [], memo: "", created: "" },
+};
+function sameKind(v, d) {
+  if (Array.isArray(d)) return Array.isArray(v);
+  if (typeof d === "object") return !!v && typeof v === "object" && !Array.isArray(v);
+  return typeof v === "string";
+}
+export function tidyData(d) {
+  let out = d;
+  for (const c of Object.keys(SHAPES)) {
+    if (d[c] === undefined) continue;
+    const src = Array.isArray(d[c]) ? d[c] : [];
+    let changed = src !== d[c];
+    const next = [];
+    for (const x of src) {
+      if (!x || typeof x !== "object" || Array.isArray(x)) { changed = true; continue; }
+      let y = x;
+      // id も中身も空の記録は、保存の不具合の残りかす（読める情報が何も無い）なので取り除く
+      if (!x.id && Object.values(x).every((v) => v == null || v === "" || (typeof v === "object" && Object.keys(v).length === 0))) { changed = true; continue; }
+      if (x.id == null || x.id === "") y = { ...y, id: "fix-" + hash(stable(x)) }; // id が無いと合流のときに消えるため補う
+      for (const [k, def] of Object.entries(SHAPES[c])) {
+        if (sameKind(y[k], def)) continue;
+        if (y === x) y = { ...x };
+        // 項目名の一部だけが失われた場合（"season" → "ason" など）は、その値を元の項目に戻す
+        const u = y[k] === undefined && typeof def === "string" ? Object.keys(y).find((n) => !(n in SHAPES[c]) && n !== "id" && typeof y[n] === "string" && ((n.length >= 3 && k.endsWith(n)) || n.endsWith(k))) : null;
+        if (u) { y[k] = y[u]; delete y[u]; }
+        else y[k] = Array.isArray(def) ? [] : typeof def === "object" ? {} : def;
+      }
+      if (y !== x) changed = true;
+      next.push(y);
+    }
+    if (changed) { if (out === d) out = { ...d }; out[c] = next; }
+  }
+  return out;
+}
+// 本文が欠けた句（画面で知らせて、直すか消すかを本人に任せる）
+export function brokenHaikus(d) { return ((d && d.haikus) || []).filter((h) => !String(h.text || "").trim()); }
+
 // かたまり分割と指紋（内容から計算する短いハッシュ）
 export const REMOTE_CHUNK = 150000; // 1かたまり15万文字（日本語でも約450KB。Firestoreの1件上限1MBに余裕を持たせる）
 export function splitChunks(payload) {
